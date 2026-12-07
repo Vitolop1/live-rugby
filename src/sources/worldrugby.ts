@@ -51,15 +51,22 @@ export async function readWorldRugby(candidates: readonly Candidate[], now: stri
   const from = days[0], to = days[days.length - 1];
   const matches: WrMatch[] = [];
   const errors: string[] = [];
-  for (const sport of SPORTS) {
+  // Variants tried in order; the first that answers is used. sport=mrs is the form the
+  // website already uses for Sevens; the fifteens code is not documented.
+  const variants = [...SPORTS.map(sp => `sport=${sp}`), ""];
+  let answered = 0;
+  for (const v of variants) {
+    if (v === "" && answered) break;
     try {
-      const res = await read(`${API}/match?startDate=${from}&endDate=${to}&sort=asc&pageSize=100&page=0&sport=${sport}`, {
-        headers: {Accept: "application/json"}, signal: AbortSignal.timeout(10000),
+      const res = await read(`${API}/match?startDate=${from}&endDate=${to}&sort=asc&pageSize=100&page=0${v ? `&${v}` : ""}`, {
+        headers: {Accept: "application/json", "User-Agent": "live-rugby/1.0"}, signal: AbortSignal.timeout(10000),
       });
-      if (!res.ok) throw Error(`HTTP ${res.status} ${(await res.text().catch(() => "")).slice(0, 120)}`);
+      if (process.env.PROBE === "1") console.log(`  world-rugby [${v || "no sport"}] HTTP ${res.status}`);
+      if (!res.ok) throw Error(`HTTP ${res.status}`);
       const body = await res.json() as {content?: WrMatch[]};
       matches.push(...(body.content ?? []));
-    } catch (e) { errors.push(`${sport}: ${e instanceof Error ? e.message : e}`); }
+      answered++;
+    } catch (e) { errors.push(`${v || "no sport"}: ${e instanceof Error ? e.message : e}`); }
   }
-  return {source: "world-rugby", ok: errors.length < SPORTS.length, error: errors.join("; ") || undefined, readings: wrReadings(matches, candidates, now)};
+  return {source: "world-rugby", ok: answered > 0, error: errors.join("; ") || undefined, readings: wrReadings(matches, candidates, now)};
 }
