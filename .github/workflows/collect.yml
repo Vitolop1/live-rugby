@@ -13,7 +13,11 @@ on:
       probe:
         type: boolean
         default: false
-        description: Read-only check against yesterday's and today's matches (finished included)
+        description: Read-only check against recent matches (finished included)
+      probe_days:
+        type: string
+        default: "1"
+        description: For probe, how many past days to include
 
 permissions:
   contents: read
@@ -54,6 +58,7 @@ jobs:
           # pass only reads and decides, nothing is written.
           DRY_RUN: ${{ (inputs.dry_run || vars.LIVE_WRITE_DISABLED == 'true') && '1' || '0' }}
           PROBE: ${{ inputs.probe && '1' || '0' }}
+          PROBE_DAYS: ${{ inputs.probe_days }}
         run: npm run collect
       - uses: actions/cache/save@v4
         if: always() && !inputs.dry_run && !inputs.probe && vars.LIVE_WRITE_DISABLED != 'true'
