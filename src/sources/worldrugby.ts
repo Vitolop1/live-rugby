@@ -53,10 +53,10 @@ export async function readWorldRugby(candidates: readonly Candidate[], now: stri
   const errors: string[] = [];
   for (const sport of SPORTS) {
     try {
-      const res = await read(`${API}/match?startDate=${from}&endDate=${to}&sort=asc&pageSize=100&sport=${sport}`, {
+      const res = await read(`${API}/match?startDate=${from}&endDate=${to}&sort=asc&pageSize=100&page=0&sport=${sport}`, {
         headers: {Accept: "application/json"}, signal: AbortSignal.timeout(10000),
       });
-      if (!res.ok) throw Error(`HTTP ${res.status}`);
+      if (!res.ok) throw Error(`HTTP ${res.status} ${(await res.text().catch(() => "")).slice(0, 120)}`);
       const body = await res.json() as {content?: WrMatch[]};
       matches.push(...(body.content ?? []));
     } catch (e) { errors.push(`${sport}: ${e instanceof Error ? e.message : e}`); }

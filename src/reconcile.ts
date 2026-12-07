@@ -6,12 +6,16 @@
 //    advanced clock wins (it is the more recent one). If that still does not decide, publish
 //    nothing.
 // 3. Final (FT) or cancellation (CANC): publish only if an official source says so, or if two
-//    different sources report the same final score. A single unofficial final, or two finals
-//    that disagree, publishes nothing: the match then ages into "Sin confirmar" on the site
-//    until the sources agree.
+//    different sources report the same final score. Two finals that disagree publish nothing:
+//    the match then ages into "Sin confirmar" on the site until the sources agree.
+//    A final from one unofficial source, with no other source contradicting it, is published
+//    once that same source has kept reporting the same final score for STABLE_FINAL_MS
+//    (owner's decision, 7/12/2026: with only one working source, finals would otherwise wait hours).
 // 4. A "not started" reading never overwrites a match that is already live.
 // 5. Nothing is invented: no score, minute or status that no source reported.
-import type {Candidate, Decision, Reading} from "./types.ts";
+import type {Candidate, Decision, PendingFinal, Reading} from "./types.ts";
+
+export const STABLE_FINAL_MS = 10 * 60000;
 
 const ACTIVE = new Set(["LIVE", "HT"]);
 const sameScore = (a: Reading, b: Reading) => a.homeScore === b.homeScore && a.awayScore === b.awayScore;
@@ -35,7 +39,7 @@ function write(c: Candidate, r: Reading, sources: string, reason: string, now: s
   };
 }
 
-export function reconcile(c: Candidate, readings: readonly Reading[], now: string): Decision {
+export function reconcile(c: Candidate, readings: readonly Reading[], now: string, pending: PendingFinal | null = null): Decision {
   if (c.status === "FT") return skip(c, "already final");
   if (!readings.length) return skip(c, "no source reading");
 
@@ -56,8 +60,20 @@ export function reconcile(c: Candidate, readings: readonly Reading[], now: strin
   if (cancels.length >= 2 && new Set(cancels.map(r => r.source)).size >= 2) {
     return write(c, cancels[0], cancels.map(r => r.source).join("+"), "cancellation confirmed by two sources", now);
   }
+  if (finals.length === 1 && !cancels.length && readings.every(r => r === finals[0] || r.status === "NS" && r.homeScore == null)) {
+    // One unofficial final and nobody saying otherwise (a source that lost the match is ignored,
+    // one still showing it live or with another score is a contradiction).
+    const f = finals[0];
+    const same = pending && pending.source === f.source && pending.homeScore === f.homeScore && pending.awayScore === f.awayScore;
+    const firstSeen = same ? pending!.firstSeen : now;
+    if (Date.parse(now) - Date.parse(firstSeen) >= STABLE_FINAL_MS) {
+      return {...write(c, f, f.source, "final from one source, stable for 10 minutes", now), pending: null};
+    }
+    return {...skip(c, "final reported by one unofficial source only: waiting until it is stable for 10 minutes"),
+      pending: {source: f.source, homeScore: f.homeScore!, awayScore: f.awayScore!, firstSeen}};
+  }
   if (finals.length || cancels.length || readings.some(r => r.status === "FT")) {
-    return skip(c, finals.length > 1 ? "sources disagree on the final score" : "final reported by one unofficial source only: waiting for confirmation");
+    return {...skip(c, finals.length > 1 ? "sources disagree on the final score" : "a source reports a final but another contradicts it: waiting"), pending: null};
   }
 
   // --- Live ------------------------------------------------------------------------------

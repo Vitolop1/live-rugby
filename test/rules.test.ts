@@ -46,10 +46,31 @@ test("live disagreement: the more advanced clock wins", () => {
   assert.equal(d.write!.home_score, 20);
 });
 
-test("final from one unofficial source waits for confirmation", () => {
-  const d = reconcile(c(), [r({status: "FT", homeScore: 20, awayScore: 6, minute: null})], NOW);
+test("final from one unofficial source waits, then publishes after 10 stable minutes", () => {
+  const ft = r({status: "FT", homeScore: 20, awayScore: 6, minute: null});
+  const first = reconcile(c(), [ft], NOW);
+  assert.equal(first.outcome, "skip");
+  assert.deepEqual(first.pending, {source: "flashscore", homeScore: 20, awayScore: 6, firstSeen: NOW});
+  const at = (min: number) => new Date(Date.parse(NOW) + min * 60000).toISOString();
+  const early = reconcile(c(), [ft], at(8), first.pending!);
+  assert.equal(early.outcome, "skip");
+  assert.equal(early.pending!.firstSeen, NOW);
+  const later = reconcile(c(), [ft], at(10), early.pending!);
+  assert.equal(later.outcome, "write");
+  assert.deepEqual([later.write!.status, later.write!.home_score, later.write!.source, later.pending], ["FT", 20, "flashscore", null]);
+});
+
+test("a changed single-source final restarts the 10 minutes", () => {
+  const d = reconcile(c(), [r({status: "FT", homeScore: 20, awayScore: 13})], NOW,
+    {source: "flashscore", homeScore: 20, awayScore: 6, firstSeen: "2026-12-06T15:30:00.000Z"});
   assert.equal(d.outcome, "skip");
-  assert.match(d.reason, /one unofficial source/);
+  assert.equal(d.pending!.firstSeen, NOW);
+});
+
+test("a source that lost the match does not block a stable final", () => {
+  const d = reconcile(c(), [r({status: "FT", homeScore: 20, awayScore: 6}), r({source: "sofascore", status: "NS", homeScore: null, awayScore: null, minute: null})], NOW,
+    {source: "flashscore", homeScore: 20, awayScore: 6, firstSeen: "2026-12-06T15:45:00.000Z"});
+  assert.equal(d.outcome, "write");
 });
 
 test("final confirmed when two sources agree", () => {
@@ -69,9 +90,11 @@ test("official final is enough on its own and beats others", () => {
   assert.deepEqual([d.write!.status, d.write!.away_score, d.write!.source], ["FT", 6, "world-rugby"]);
 });
 
-test("one source final + another still live: wait", () => {
-  const d = reconcile(c(), [r({status: "FT", homeScore: 20, awayScore: 6}), r({source: "sofascore", status: "LIVE", homeScore: 20, awayScore: 6})], NOW);
+test("one source final + another still live: wait, even if stable", () => {
+  const d = reconcile(c(), [r({status: "FT", homeScore: 20, awayScore: 6}), r({source: "sofascore", status: "LIVE", homeScore: 20, awayScore: 6})], NOW,
+    {source: "flashscore", homeScore: 20, awayScore: 6, firstSeen: "2026-12-06T15:00:00.000Z"});
   assert.equal(d.outcome, "skip");
+  assert.equal(d.pending, null);
 });
 
 test("not-started reading never rewinds a live match", () => {

@@ -2,3 +2,5 @@ node_modules/
 logs/
 .env
 .env.*
+state/*
+!state/.keep

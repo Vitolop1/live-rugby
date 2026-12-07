@@ -4,6 +4,7 @@ import fs from "node:fs";
 import {chromium} from "playwright";
 import {applyDecision, connect, readCandidates} from "./db.ts";
 import {reconcile} from "./reconcile.ts";
+import {loadPending, savePending} from "./pending.ts";
 import {readFlashscore} from "./sources/flashscore.ts";
 import {readSofascore} from "./sources/sofascore.ts";
 import {readWorldRugby} from "./sources/worldrugby.ts";
@@ -38,12 +39,14 @@ async function main() {
   report.sources = results.map(r => ({source: r.source, ok: r.ok, matched: r.readings.size, error: r.error ?? null}));
   for (const r of results) console.log(`Source ${r.source}: ${r.ok ? "ok" : "FAILED"}, matched ${r.readings.size}${r.error ? ` (${r.error})` : ""}`);
 
+  const pending = loadPending(startedAt.getTime());
   const decisions = [];
   let written = 0, failures = 0;
   for (const c of candidates) {
     const readings = results.map(r => r.readings.get(c.id)).filter((r): r is Reading => !!r);
     // In a probe the database row may already be final; judge the readings as if it were live.
-    const d = reconcile(probe ? {...c, status: "LIVE"} : c, readings, now);
+    const d = reconcile(probe ? {...c, status: "LIVE"} : c, readings, now, pending.get(c.id) ?? null);
+    if (d.pending) pending.set(c.id, d.pending); else if (d.pending === null) pending.delete(c.id);
     let applied = false;
     if (!dryRun && d.outcome === "write") {
       try { applied = await applyDecision(db, d); if (applied) written++; }
@@ -53,7 +56,9 @@ async function main() {
     if (probe) console.log(`#${c.id} ${c.homeName} v ${c.awayName} | db ${c.status} ${c.homeScore}-${c.awayScore} | ${readings.map(r => `${r.source} ${r.status} ${r.homeScore}-${r.awayScore}`).join(" | ") || "no source matched"}`);
     console.log(`#${c.id} ${c.homeName} v ${c.awayName}: ${d.outcome} (${d.reason})${d.write ? ` -> ${d.write.status} ${d.write.home_score}-${d.write.away_score} [${d.write.source}]` : ""}`);
   }
-  Object.assign(report, {written, failures, decisions});
+  // A dry run or probe must not advance the 10-minute clock of a real pass.
+  if (!dryRun) savePending(pending);
+  Object.assign(report, {written, failures, decisions, pendingFinals: Object.fromEntries(pending)});
   const allDown = results.every(r => !r.ok);
   finish(report, allDown ? "all-sources-down" : failures ? "degraded" : "completed");
   if (allDown || failures) process.exitCode = 1;

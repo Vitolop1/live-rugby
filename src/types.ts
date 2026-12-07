@@ -29,6 +29,9 @@ export type Reading = {
   ref: string; // source identifier, e.g. event id or URL
 };
 
+/** A final seen from a single unofficial source, kept between passes. */
+export type PendingFinal = {source: string; homeScore: number; awayScore: number; firstSeen: string};
+
 /** What the collector decided for one match. `write` is null when nothing may be published. */
 export type Decision = {
   matchId: number;
@@ -42,6 +45,8 @@ export type Decision = {
     source: string;
     updated_at: string;
   } | null;
+  /** Set when a single-source final must be remembered for the next pass; null clears it. */
+  pending?: PendingFinal | null;
 };
 
 /** A source returns the readings it could attach to candidates, keyed by candidate id. */

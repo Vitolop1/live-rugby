@@ -23,26 +23,29 @@ export function competitionBase(sourceUrl: string | null): string | null {
   } catch { return null; }
 }
 
-// Runs inside the page. Keep it self-contained.
-function extractRows(): Row[] {
-  const text = (el: Element | null) => String((el as HTMLElement | null)?.innerText ?? el?.textContent ?? "").trim();
-  const out: Row[] = [];
+// Runs inside the page. Kept as plain JavaScript text: the TypeScript runner adds helper
+// calls to compiled functions that do not exist inside the browser page.
+export const EXTRACT_ROWS = `(() => {
+  const text = (el) => String((el && (el.innerText ?? el.textContent)) ?? "").trim();
+  const out = [];
   for (const r of Array.from(document.querySelectorAll('[id^="g_"], .event__match'))) {
     if (r.querySelectorAll('[id^="g_"], .event__match').length > 0) continue;
-    const home = text(r.querySelector(".event__participant--home, .event__homeParticipant")) || text(r.querySelectorAll(".event__participant")[0] ?? null);
-    const away = text(r.querySelector(".event__participant--away, .event__awayParticipant")) || text(r.querySelectorAll(".event__participant")[1] ?? null);
+    const home = text(r.querySelector(".event__participant--home, .event__homeParticipant")) || text(r.querySelectorAll(".event__participant")[0] || null);
+    const away = text(r.querySelector(".event__participant--away, .event__awayParticipant")) || text(r.querySelectorAll(".event__participant")[1] || null);
     if (!home || !away) continue;
-    const hs = text(r.querySelector(".event__score--home")) || text(r.querySelectorAll(".event__score")[0] ?? null);
-    const as = text(r.querySelector(".event__score--away")) || text(r.querySelectorAll(".event__score")[1] ?? null);
+    const hs = text(r.querySelector(".event__score--home")) || text(r.querySelectorAll(".event__score")[0] || null);
+    const as = text(r.querySelector(".event__score--away")) || text(r.querySelectorAll(".event__score")[1] || null);
     const status = [".event__stageTime", '[data-testid="wcl-stageTime"]', ".event__stage", ".event__time", ".event__status"]
       .map(s => text(r.querySelector(s))).filter((v, i, a) => v && a.indexOf(v) === i).join(" ");
-    const rawId = r.getAttribute("id") ?? "";
-    const href = r.querySelector("a[href*='/match/']")?.getAttribute("href") ?? "";
-    const id = rawId.match(/^g_\d+_(\w+)$/)?.[1] ?? href.match(/[?&]mid=(\w+)/)?.[1] ?? href.match(/\/match\/(\w{8})\b/)?.[1] ?? null;
+    const rawId = r.getAttribute("id") || "";
+    const link = r.querySelector("a[href*='/match/']");
+    const href = (link && link.getAttribute("href")) || "";
+    const m1 = rawId.match(/^g_\\d+_(\\w+)$/), m2 = href.match(/[?&]mid=(\\w+)/), m3 = href.match(/\\/match\\/(\\w{8})\\b/);
+    const id = (m1 && m1[1]) || (m2 && m2[1]) || (m3 && m3[1]) || null;
     out.push({id, home, away, hs, as, status, startMs: null});
   }
   return out;
-}
+})()`;
 
 async function openAndRead(page: Page, url: string): Promise<Row[]> {
   const res = await page.goto(url, {waitUntil: "domcontentloaded", timeout: 30000});
@@ -53,7 +56,7 @@ async function openAndRead(page: Page, url: string): Promise<Row[]> {
   }
   // An empty live page is normal (nothing in play); only time out quietly.
   await page.waitForSelector(READY, {timeout: 12000}).catch(() => {});
-  return page.evaluate(extractRows);
+  return page.evaluate(EXTRACT_ROWS) as Promise<Row[]>;
 }
 
 export async function readFlashscore(browser: Browser, candidates: readonly Candidate[], now: string): Promise<SourceResult> {

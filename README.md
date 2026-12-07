@@ -15,7 +15,7 @@ A small rugby live-score collector. Each pass:
 ## Rules
 
 - **Live:** any working source may update a live score. If sources disagree, the official one wins; otherwise the one with the more advanced clock; otherwise nothing is published.
-- **Final:** published only when an official source says so or two different sources report the same final score. A disagreement publishes nothing until the sources agree.
+- **Final:** published when an official source says so, when two different sources report the same final score, or when a single source has reported the same final for 10 minutes with no other source contradicting it. A disagreement publishes nothing until the sources agree.
 - A finished match never goes back to live. A "not started" reading never overwrites a live match.
 - Nothing is invented: no score, minute or status that no source reported. Minutes are never computed from the clock.
 
