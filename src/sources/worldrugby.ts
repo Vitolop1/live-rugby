@@ -48,7 +48,8 @@ export function wrReadings(matches: readonly WrMatch[], candidates: readonly Can
 export async function readWorldRugby(candidates: readonly Candidate[], now: string, read: typeof fetch = fetch): Promise<SourceResult> {
   const days = candidates.map(c => c.matchDate).sort();
   if (!days.length) return {source: "world-rugby", ok: true, readings: new Map()};
-  const from = days[0], to = days[days.length - 1];
+  // The feed answers 400 when start and end are the same day: always ask for at least two days.
+  const from = days[0], to = new Date(Date.parse(`${days[days.length - 1]}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
   const matches: WrMatch[] = [];
   const errors: string[] = [];
   // Variants tried in order; the first that answers is used. sport=mrs is the form the
@@ -61,7 +62,7 @@ export async function readWorldRugby(candidates: readonly Candidate[], now: stri
       const res = await read(`${API}/match?startDate=${from}&endDate=${to}&sort=asc&pageSize=100&page=0${v ? `&${v}` : ""}`, {
         headers: {Accept: "application/json", "User-Agent": "live-rugby/1.0"}, signal: AbortSignal.timeout(10000),
       });
-      if (process.env.PROBE === "1") console.log(`  world-rugby [${v || "no sport"}] HTTP ${res.status}`);
+      if (process.env.PROBE === "1") console.log(`  world-rugby [${v || "no sport"}] ${from}..${to} HTTP ${res.status}${res.ok ? "" : ` ${(await res.clone().text().catch(() => "")).slice(0, 150)}`}`);
       if (!res.ok) throw Error(`HTTP ${res.status}`);
       const body = await res.json() as {content?: WrMatch[]};
       matches.push(...(body.content ?? []));
