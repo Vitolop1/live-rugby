@@ -6,7 +6,7 @@ import type {Candidate, Reading, SourceResult} from "../types.ts";
 import {parseFlashscoreStatus, parseScore} from "../status.ts";
 import {findCandidate, flashscoreIdFromKey} from "../names.ts";
 
-type Row = {id: string | null; home: string; away: string; hs: string; as: string; status: string; startMs: number | null};
+type Row = {id: string | null; home: string; away: string; hs: string; as: string; status: string; startMs: number | null; debug?: string};
 
 const READY = '[id^="g_"], .event__match, .event__row, [data-event-id]';
 const CONSENT = ["#onetrust-reject-all-handler", 'button:has-text("Reject All")', "#onetrust-accept-btn-handler"];
@@ -33,8 +33,8 @@ export const EXTRACT_ROWS = `(() => {
     const home = text(r.querySelector(".event__participant--home, .event__homeParticipant")) || text(r.querySelectorAll(".event__participant")[0] || null);
     const away = text(r.querySelector(".event__participant--away, .event__awayParticipant")) || text(r.querySelectorAll(".event__participant")[1] || null);
     if (!home || !away) continue;
-    const hs = text(r.querySelector(".event__score--home")) || text(r.querySelectorAll(".event__score")[0] || null);
-    const as = text(r.querySelector(".event__score--away")) || text(r.querySelectorAll(".event__score")[1] || null);
+    const hs = text(r.querySelector(".event__score--home, [data-testid='wcl-matchRowScore'][data-side='1']")) || text(r.querySelectorAll(".event__score, [data-testid='wcl-matchRowScore']")[0] || null);
+    const as = text(r.querySelector(".event__score--away, [data-testid='wcl-matchRowScore'][data-side='2']")) || text(r.querySelectorAll(".event__score, [data-testid='wcl-matchRowScore']")[1] || null);
     const status = [".event__stageTime", '[data-testid="wcl-stageTime"]', ".event__stage", ".event__time", ".event__status"]
       .map(s => text(r.querySelector(s))).filter((v, i, a) => v && a.indexOf(v) === i).join(" ");
     const rawId = r.getAttribute("id") || "";
@@ -42,7 +42,7 @@ export const EXTRACT_ROWS = `(() => {
     const href = (link && link.getAttribute("href")) || "";
     const m1 = rawId.match(/^g_\\d+_(\\w+)$/), m2 = href.match(/[?&]mid=(\\w+)/), m3 = href.match(/\\/match\\/(\\w{8})\\b/);
     const id = (m1 && m1[1]) || (m2 && m2[1]) || (m3 && m3[1]) || null;
-    out.push({id, home, away, hs, as, status, startMs: null});
+    out.push({id, home, away, hs, as, status, startMs: null, debug: text(r).replace(/\\s+/g, " ").slice(0, 160) + " || " + Array.from(r.querySelectorAll("[class*=score], [data-testid]")).slice(0, 12).map(e => (e.getAttribute("data-testid") || e.className) + "=" + text(e)).join(", ")});
   }
   return out;
 })()`;
@@ -78,8 +78,12 @@ export async function readFlashscore(browser: Browser, candidates: readonly Cand
           // Without the event id, names alone are not enough on a results page (old meetings
           // between the same teams): require the id there.
           const target = c ?? (tab === "live" ? findCandidate(candidates, row.home, row.away, Date.parse(now), 180) : null);
-          if (!target || readings.has(target.id)) continue;
+          if (!target) continue;
           const hs = parseScore(row.hs), as = parseScore(row.as);
+          if (process.env.PROBE === "1") console.log(`  flashscore ${tab} #${target.id}: ${row.debug}`);
+          // The same match can appear on both tabs; keep the reading that carries a score.
+          const prev = readings.get(target.id);
+          if (prev && (prev.homeScore !== null || hs === null)) continue;
           const parsed = parseFlashscoreStatus(row.status, hs !== null && as !== null, tab);
           readings.set(target.id, {
             source: "flashscore", official: false, status: parsed.status, minute: parsed.minute,
