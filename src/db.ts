@@ -28,13 +28,17 @@ export function isCandidate(row: {status: string | null; match_date: string; kic
   return Number.isFinite(k) && now - k >= -15 * 60000 && now - k <= 180 * 60000;
 }
 
-export async function readCandidates(db: SupabaseClient, now: number): Promise<Candidate[]> {
+/**
+ * probe=true: every match of yesterday and today that has a kickoff, finished ones included.
+ * Used only by the read-only probe that checks sources and matching outside match time.
+ */
+export async function readCandidates(db: SupabaseClient, now: number, probe = false): Promise<Candidate[]> {
   const day = (o: number) => new Date(now + o * 86400000).toISOString().slice(0, 10);
   const {data, error} = await db.from("matches")
     .select("id,status,match_date,kickoff_time,home_team_id,away_team_id,home_score,away_score,minute,updated_at,source_url,source_event_key")
-    .gte("match_date", day(-1)).lte("match_date", day(1)).not("status", "in", "(FT,CANC)").order("id").limit(1000);
+    .gte("match_date", day(-1)).lte("match_date", probe ? day(0) : day(1)).not("status", "in", probe ? "(CANC)" : "(FT,CANC)").order("id").limit(1000);
   if (error) throw Error(`Read matches failed: ${error.message}`);
-  const rows = ((data ?? []) as Row[]).filter(r => isCandidate(r, now));
+  const rows = ((data ?? []) as Row[]).filter(r => probe ? !!r.kickoff_time && Date.parse(`${r.match_date}T${r.kickoff_time}Z`) <= now : isCandidate(r, now));
   const teamIds = [...new Set(rows.flatMap(r => [r.home_team_id, r.away_team_id]).filter((v): v is number => Number.isInteger(v)))];
   const names = new Map<number, string>();
   if (teamIds.length) {

@@ -10,12 +10,14 @@ import {readWorldRugby} from "./sources/worldrugby.ts";
 import type {Reading, SourceResult} from "./types.ts";
 
 async function main() {
-  const dryRun = process.env.DRY_RUN === "1";
+  // PROBE=1: read-only check of sources and matching against recent matches. Never writes.
+  const probe = process.env.PROBE === "1";
+  const dryRun = probe || process.env.DRY_RUN === "1";
   const startedAt = new Date();
   const now = startedAt.toISOString();
   const db = connect();
-  const candidates = await readCandidates(db, startedAt.getTime());
-  const report: Record<string, unknown> = {startedAt: now, dryRun, candidates: candidates.length};
+  const candidates = await readCandidates(db, startedAt.getTime(), probe);
+  const report: Record<string, unknown> = {startedAt: now, dryRun, probe, candidates: candidates.length};
   console.log(`Candidates: ${candidates.length}`);
   if (!candidates.length) { finish(report, "idle"); return; }
 
@@ -40,13 +42,15 @@ async function main() {
   let written = 0, failures = 0;
   for (const c of candidates) {
     const readings = results.map(r => r.readings.get(c.id)).filter((r): r is Reading => !!r);
-    const d = reconcile(c, readings, now);
+    // In a probe the database row may already be final; judge the readings as if it were live.
+    const d = reconcile(probe ? {...c, status: "LIVE"} : c, readings, now);
     let applied = false;
     if (!dryRun && d.outcome === "write") {
       try { applied = await applyDecision(db, d); if (applied) written++; }
       catch (e) { failures++; console.log(`WARN ${e instanceof Error ? e.message : e}`); }
     }
     decisions.push({id: c.id, match: `${c.homeName} v ${c.awayName}`, readings, decision: d.outcome, reason: d.reason, write: d.write, applied});
+    if (probe) console.log(`#${c.id} ${c.homeName} v ${c.awayName} | db ${c.status} ${c.homeScore}-${c.awayScore} | ${readings.map(r => `${r.source} ${r.status} ${r.homeScore}-${r.awayScore}`).join(" | ") || "no source matched"}`);
     console.log(`#${c.id} ${c.homeName} v ${c.awayName}: ${d.outcome} (${d.reason})${d.write ? ` -> ${d.write.status} ${d.write.home_score}-${d.write.away_score} [${d.write.source}]` : ""}`);
   }
   Object.assign(report, {written, failures, decisions});

@@ -10,6 +10,10 @@ on:
         type: boolean
         default: true
         description: Read the sources and print decisions without writing
+      probe:
+        type: boolean
+        default: false
+        description: Read-only check against yesterday's and today's matches (finished included)
 
 permissions:
   contents: read
@@ -41,4 +45,5 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          PROBE: ${{ inputs.probe && '1' || '0' }}
         run: npm run collect
