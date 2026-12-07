@@ -50,11 +50,13 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          # Shadow mode until the repository variable LIVE_WRITE_ENABLED is set to true:
+          # every pass reads and decides, nothing is written.
+          DRY_RUN: ${{ (inputs.dry_run || vars.LIVE_WRITE_ENABLED != 'true') && '1' || '0' }}
           PROBE: ${{ inputs.probe && '1' || '0' }}
         run: npm run collect
       - uses: actions/cache/save@v4
-        if: always() && !inputs.dry_run && !inputs.probe
+        if: always() && !inputs.dry_run && !inputs.probe && vars.LIVE_WRITE_ENABLED == 'true'
         with:
           path: state
           key: pending-finals-${{ github.run_id }}
