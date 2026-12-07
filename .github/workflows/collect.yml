@@ -1,0 +1,44 @@
+name: collect
+
+# Started by an external clock (one call per minute while matches are about to start,
+# in play or just finished). There is deliberately no `schedule:` trigger: GitHub's own
+# scheduler was observed running hours late.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        type: boolean
+        default: true
+        description: Read the sources and print decisions without writing
+
+permissions:
+  contents: read
+
+# One pass at a time. A dispatch that arrives while a pass is running waits; older waiting
+# dispatches are replaced by the newest one.
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: github.repository == 'Vitolop1/live-rugby'
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.58.2-noble
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Collect
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: npm run collect

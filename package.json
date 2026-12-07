@@ -1,0 +1,21 @@
+{
+  "name": "live-rugby",
+  "private": true,
+  "type": "module",
+  "description": "Rugby live-score collector: reads several sources, reconciles them and stores confirmed readings.",
+  "scripts": {
+    "collect": "tsx src/main.ts",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {"node": ">=20"},
+  "dependencies": {
+    "@supabase/supabase-js": "^2.98.0",
+    "playwright": "1.58.2",
+    "tsx": "^4.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0"
+  }
+}
