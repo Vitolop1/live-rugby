@@ -53,8 +53,8 @@ async function main() {
       catch (e) { failures++; console.log(`WARN ${e instanceof Error ? e.message : e}`); }
     }
     decisions.push({id: c.id, match: `${c.homeName} v ${c.awayName}`, readings, decision: d.outcome, reason: d.reason, write: d.write, applied});
-    if (probe) console.log(`#${c.id} ${c.homeName} v ${c.awayName} | db ${c.status} ${c.homeScore}-${c.awayScore} | ${readings.map(r => `${r.source} ${r.status} ${r.homeScore}-${r.awayScore}`).join(" | ") || "no source matched"}`);
-    console.log(`#${c.id} ${c.homeName} v ${c.awayName}: ${d.outcome} (${d.reason})${d.write ? ` -> ${d.write.status} ${d.write.home_score}-${d.write.away_score} [${d.write.source}]` : ""}`);
+    console.log(`#${c.id} ${c.homeName} v ${c.awayName} | db ${c.status} ${c.homeScore}-${c.awayScore} | ${readings.map(r => `${r.source} ${r.status} ${r.homeScore}-${r.awayScore}`).join(" | ") || "no source matched"}`);
+    console.log(`#${c.id} ${c.homeName} v ${c.awayName}: ${d.outcome} (${d.reason})${d.write ? ` -> ${d.write.status} ${d.write.home_score}-${d.write.away_score}${d.write.minute != null ? ` ${d.write.minute}'` : ""} [${d.write.source}]${applied ? " applied" : dryRun ? " (dry run)" : " not applied"}` : ""}`);
   }
   // A dry run or probe must not advance the 10-minute clock of a real pass.
   if (!dryRun) savePending(pending);
