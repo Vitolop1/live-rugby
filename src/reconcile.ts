@@ -79,13 +79,15 @@ export function reconcile(c: Candidate, readings: readonly Reading[], now: strin
   // --- Live ------------------------------------------------------------------------------
   const live = readings.filter(r => ACTIVE.has(r.status) && hasScore(r));
   if (live.length) {
-    const official = live.find(r => r.official);
-    if (official) return write(c, official, official.source, "live, official source", now);
-    if (live.every(r => sameScore(r, live[0]))) {
+    // Agreement first: when every source has the same score, the most advanced clock is the
+    // most recent reading (the official feed's clock was seen lagging minutes behind).
+    if (live.every(r => sameScore(r, live[0]) && r.status === live[0].status)) {
       // Agreement: prefer the reading that carries a minute, then the most advanced one.
       const best = [...live].sort((a, b) => (b.minute ?? -1) - (a.minute ?? -1))[0];
       return write(c, best, live.map(r => r.source).join("+"), "live, sources agree", now);
     }
+    const official = live.find(r => r.official);
+    if (official) return write(c, official, official.source, "live, sources disagree: official source wins", now);
     const withMinute = live.filter(r => r.minute != null).sort((a, b) => b.minute! - a.minute!);
     if (withMinute.length >= 2 && withMinute[0].minute! > withMinute[1].minute!) {
       return write(c, withMinute[0], withMinute[0].source, "live, sources disagree: most advanced clock wins", now);

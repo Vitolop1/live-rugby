@@ -107,6 +107,16 @@ test("live reading without score is not published", () => {
   assert.equal(d.outcome, "skip");
 });
 
+test("live agreement uses the most advanced minute even over the official clock", () => {
+  const d = reconcile(c(), [r({homeScore: 20, awayScore: 5, minute: 24}), r({source: "world-rugby", official: true, homeScore: 20, awayScore: 5, minute: 18})], NOW);
+  assert.deepEqual([d.write!.minute, d.write!.source], [24, "flashscore+world-rugby"]);
+});
+
+test("live disagreement: official score wins", () => {
+  const d = reconcile(c(), [r({homeScore: 27, awayScore: 5, minute: 30}), r({source: "world-rugby", official: true, homeScore: 20, awayScore: 5, minute: 28})], NOW);
+  assert.deepEqual([d.write!.home_score, d.write!.source], [20, "world-rugby"]);
+});
+
 test("Flashscore status texts", () => {
   assert.deepEqual(parseFlashscoreStatus("2nd Half 57", true, "live"), {status: "LIVE", minute: 57});
   assert.deepEqual(parseFlashscoreStatus("Half Time", true, "live"), {status: "HT", minute: null});
